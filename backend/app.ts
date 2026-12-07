@@ -27,6 +27,7 @@ function readFilters(query: express.Request['query'], metadata: Metadata): Filte
 export function createApp(
   dataset: Dataset,
   allowedOrigins = ['http://localhost:5173', 'http://localhost:4173'],
+  frontend?: string,
 ) {
   const app = express()
   app.disable('x-powered-by')
@@ -48,6 +49,8 @@ export function createApp(
   })
   api.use((_req, res) => fail(res, 404, 'NOT_FOUND', 'API route not found.'))
   app.use('/api', api)
+  app.get('/health', (_req, res) => res.json({ status: 'ok' }))
+  if (frontend) app.use(express.static(frontend))
 
   app.use((_req, res) => fail(res, 404, 'NOT_FOUND', 'Page not found.'))
   const onError: ErrorRequestHandler = (error, _req, res, next) => {

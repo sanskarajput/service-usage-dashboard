@@ -2,11 +2,12 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { useState } from 'react'
 import type { Dashboard } from '@/api-types'
 import { Select } from '@/components/ui/select'
-import { latency, number, percent, shortDate, shortNumber } from '@/lib/utils'
+import { dollars, latency, number, percent, shortDate, shortNumber } from '@/lib/utils'
 
 const chartOptions = [
   { value: 'errorRate', label: 'Error rate' },
   { value: 'requests', label: 'Requests' },
+  { value: 'cost', label: 'Reported spend' },
   { value: 'latency', label: 'Daily p95 latency' },
 ] as const
 type ChartMetric = typeof chartOptions[number]['value']
@@ -21,8 +22,8 @@ export default function Trends({ data }: { data: Dashboard }) {
     ...point,
     value: metric === 'latency' ? point.latency[selected.id] : point[metric],
   }))
-  const format = metric === 'errorRate' ? percent : metric === 'latency' ? latency : number
-  const axis = metric === 'errorRate' ? percent : metric === 'latency' ? latency : shortNumber
+  const format = metric === 'errorRate' ? percent : metric === 'latency' ? latency : metric === 'cost' ? dollars : number
+  const axis = metric === 'requests' ? shortNumber : format
 
   return <section className="panel trends">
     <div className="section-header trend-header">
@@ -40,7 +41,11 @@ export default function Trends({ data }: { data: Dashboard }) {
           <YAxis tickFormatter={axis} width={74} tickMargin={8} axisLine={false} tickLine={false} />
           <Tooltip filterNull={false} content={({ active, payload }) => {
             const point = payload?.[0]?.payload as typeof values[number] | undefined
-            return active && point ? <div className="chart-tooltip"><strong>{shortDate(point.date)}</strong><div>{label}: {format(point.value)}</div>{metric !== 'latency' && <small>{point.trafficDays} / {point.expectedDays} service records with request and error counts</small>}</div> : null
+            return active && point ? <div className="chart-tooltip">
+              <strong>{shortDate(point.date)}</strong><div>{label}: {format(point.value)}</div>
+              {metric === 'cost' && <small>{point.costDays} / {point.expectedDays} services reported spend</small>}
+              {metric === 'errorRate' && <small>{point.trafficDays} / {point.expectedDays} services reported usable request and error counts</small>}
+            </div> : null
           }} />
           <Line dataKey="value" name={label} type="linear" stroke="#315ed4" strokeWidth={2.5} dot={values.filter(point => point.value !== null).length === 1} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
         </LineChart>

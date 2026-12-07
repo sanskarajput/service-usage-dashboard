@@ -1,7 +1,24 @@
-import { Activity, ArrowDown, ArrowRight, CircleAlert, CircleCheck, Clock3, DollarSign, Info, TriangleAlert } from 'lucide-react'
+import { Activity, ArrowDown, ArrowRight, CircleAlert, Clock3, DollarSign, Info, TriangleAlert } from 'lucide-react'
 import type { Dashboard, Metrics, ServiceMetrics } from '@/api-types'
 import { useState } from 'react'
 import { dollars, latency, number, percent, shortDate } from '@/lib/utils'
+
+const statusLabels = {
+  important: 'Important warning',
+  warning: 'Warning',
+  normal: 'Normal',
+  incomplete: 'Insufficient data',
+}
+
+const qualityLabels: Record<Dashboard['quality'][number]['kind'], string> = {
+  duplicate: 'Duplicate removed',
+  conflict: 'Conflicting records',
+  'missing-day': 'Missing report',
+  'invalid-row': 'Invalid record',
+  latency: 'Latency coverage',
+  cost: 'Spend coverage',
+  traffic: 'Traffic coverage',
+}
 
 export function Quality({ notices }: { notices: Dashboard['quality'] }) {
   if (!notices.length) return null
@@ -9,7 +26,7 @@ export function Quality({ notices }: { notices: Dashboard['quality'] }) {
     <details className="quality">
       <summary><TriangleAlert size={15} /> {notices.length} data quality notices <span className="quality-more">View details</span></summary>
       <ul>{notices.map(({ date, service, kind, message }) => (
-        <li key={`${date}/${service}/${kind}`}>{date && <strong>{shortDate(date)} · </strong>}{service && <strong>{service} · </strong>}{message}</li>
+        <li key={`${date}/${service}/${kind}/${message}`}><span className={`pill ${kind === 'duplicate' ? '' : 'warning'}`}>{qualityLabels[kind]}</span> {date && <strong>{shortDate(date)} · </strong>}{service && <strong>{service} · </strong>}{message}</li>
       ))}</ul>
     </details>
   )
@@ -41,17 +58,17 @@ function Help({ text }: { text: string }) {
 }
 
 export function Attention({ data, onService }: { data: Dashboard; onService: (id: string) => void }) {
-  const { insights, trend } = data
+  const { insights, trend, incompleteComparisons } = data
   return <section className="panel attention">
     <div className="section-header">
-      <div><h2>Needs attention</h2><p>Week-over-week changes within the selected period.</p></div>
+      <div><h2>Service health</h2><p>Compares the two latest seven-day windows. Important warnings indicate regressions in both error rate and latency.</p></div>
       <span className={insights.length ? 'pill warning' : 'pill'}>{insights.length} flagged</span>
     </div>
     {insights.length ? insights.map(insight => (
-      <div className="insight" key={insight.service}>
-        <span className="alert-icon"><TriangleAlert size={18} /></span>
+      <div className={`insight ${insight.severity}`} key={insight.service}>
+        <span className={`alert-icon ${insight.severity}`}><TriangleAlert size={18} /></span>
         <div className="insight-copy">
-          <h3>{insight.service} <span className="pill warning">Deteriorating</span></h3>
+          <h3>{insight.service} <span className={`pill ${insight.severity}`}>{statusLabels[insight.severity]}</span></h3>
           <p>
             {insight.errorRate && <>Error rate <strong>{percent(insight.errorRate.before)} → {percent(insight.errorRate.after)}</strong></>}
             {insight.errorRate && insight.latency && <span className="insight-separator"> · </span>}
@@ -61,8 +78,12 @@ export function Attention({ data, onService }: { data: Dashboard; onService: (id
         </div>
         {data.filters.service !== insight.service && <button className="text-button" onClick={() => onService(insight.service)}>View service <ArrowRight size={15} /></button>}
       </div>
-    )) : <div className="quiet">{trend.length < 14 ? <Clock3 size={17} /> : <CircleCheck size={17} />}
-      {trend.length < 14 ? 'Select at least 14 days to compare two weeks.' : 'No services met the deterioration thresholds where coverage supported a comparison.'}
+    )) : trend.length >= 14 && incompleteComparisons.length < data.services.length &&
+      <div className="quiet">No regressions crossed the warning thresholds in the metrics that could be compared.</div>}
+    {incompleteComparisons.length > 0 && <div className="quiet">
+      <Clock3 size={17} />
+      {trend.length < 14 ? 'Select at least 14 days to compare two weeks.' :
+        `At least one metric could not be compared for ${incompleteComparisons.join(', ')}.`}
     </div>}
   </section>
 }
@@ -80,8 +101,12 @@ const columns = [
 export function Breakdown({ data, onService }: { data: Dashboard; onService: (id: string) => void }) {
   type Key = typeof columns[number]['key']
   const [sort, setSort] = useState<{ key: Key; desc: boolean }>({ key: 'errors', desc: true })
-  const flagged = new Set(data.insights.map(insight => insight.service))
-  const services = [...data.services].sort((a: ServiceMetrics, b: ServiceMetrics) => {
+  const [statusFilter, setStatusFilter] = useState('all')
+  const severity = new Map(data.insights.map(insight => [insight.service, insight.severity]))
+  const incomplete = new Set(data.incompleteComparisons)
+  const statusFor = (id: string) => severity.get(id) ?? (incomplete.has(id) ? 'incomplete' : 'normal')
+  const services = data.services.filter(({ id }) => statusFilter === 'all' || statusFor(id) === statusFilter)
+    .sort((a: ServiceMetrics, b: ServiceMetrics) => {
     const first = a[sort.key]
     const second = b[sort.key]
     if (first === null || second === null) {
@@ -91,7 +116,16 @@ export function Breakdown({ data, onService }: { data: Dashboard; onService: (id
     return (sort.desc ? -cmp : cmp) || a.id.localeCompare(b.id)
   })
   return <section className="panel table-panel">
-    <div className="section-header"><div><h2>Service breakdown</h2><p>Performance and reporting coverage by service.</p></div><span className="pill">{services.length} {services.length === 1 ? 'service' : 'services'}</span></div>
+    <div className="section-header table-header">
+      <div><h2>Service breakdown</h2><p>{services.length} of {data.services.length} services shown</p></div>
+      <div className="filter"><label htmlFor="service-status">Health status</label>
+        <select className="field" id="service-status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+          <option value="all">All statuses</option>
+          {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
+    </div>
+    {services.length === 0 && <div className="quiet" role="status">No services match this health status.</div>}
     <div role="region" aria-label="Scrollable service breakdown" tabIndex={0} className="table-scroll">
       <table>
         <thead><tr>{columns.map(({ key, label }) => (
@@ -100,17 +134,22 @@ export function Breakdown({ data, onService }: { data: Dashboard; onService: (id
               {label} {sort.key === key && <ArrowDown size={13} className={sort.desc ? '' : 'ascending'} />}
             </button>
           </th>
-        ))}</tr></thead>
+        ))}<th className="coverage-heading" scope="col">Metric coverage</th></tr></thead>
         <tbody>{services.map(service => (
           <tr key={service.id}>
             <th scope="row">
               <button className="service-link" onClick={() => onService(service.id)}>{service.id}</button>
-              {flagged.has(service.id) && <span className="table-flag" aria-label="Deteriorating"><TriangleAlert size={15} /></span>}
               <small>{service.regions.join(', ')}</small>
+              <span className={`pill table-status ${statusFor(service.id)}`}>{statusLabels[statusFor(service.id)]}</span>
             </th>
             {columns.slice(1).map(column => 'format' in column && <td key={column.key}>
               {column.key === 'reportedDays' ? `${service.reportedDays} / ${service.expectedDays}` : column.format(service[column.key])}
             </td>)}
+            <td className="coverage-cell">
+              <span>Error rate {service.trafficDays}/{service.expectedDays}</span>
+              <span>Latency {service.latencyDays}/{service.expectedDays}</span>
+              <span>Spend {service.costDays}/{service.expectedDays}</span>
+            </td>
           </tr>
         ))}</tbody>
       </table>

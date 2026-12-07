@@ -37,8 +37,26 @@ test('reconciles totals and detects the observed search regression', () => {
   assert.equal(summary.latencyDays, 237)
   assert.equal(trend.length, 30)
   assert.deepEqual(insights.map(insight => insight.service), ['search'])
+  assert.equal(insights[0].severity, 'important')
   assert.deepEqual(insights[0].latency, { before: 264, after: 1102 })
   assert.deepEqual(insights[0].errorRate, { before: 13495 / 1605568, after: 42156 / 1564182 })
+})
+
+test('prioritizes a single regression as a warning and reports unavailable comparisons', () => {
+  const rows = dataset.rows.map(row => row.service === 'search' ? { ...row, p95: null } : row)
+  const report = buildDashboard({ ...dataset, rows }, { ...all, service: 'search' })
+  assert.equal(report.insights[0].severity, 'warning')
+  assert.equal(report.insights[0].latency, null)
+  assert.deepEqual(report.incompleteComparisons, ['search'])
+
+  const short = buildDashboard(dataset, { ...all, service: 'search', to: '2026-10-10' })
+  assert.deepEqual(short.insights, [])
+  assert.deepEqual(short.incompleteComparisons, ['search'])
+  const gap = short.trend.find(point => point.date === '2026-10-09')
+  assert.equal(gap?.cost, null)
+  assert.equal(gap?.costDays, 0)
+  assert.equal(gap?.expectedDays, 1)
+  assert.ok(short.trend.some(point => point.cost !== null && point.costDays === 1))
 })
 
 test('applies filters consistently and preserves unavailable values', () => {
@@ -75,6 +93,9 @@ test('serves typed response envelopes and rejects invalid query inputs', async (
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
     const base = `http://127.0.0.1:${address.port}/api`
+    const health = await fetch(new URL('/health', base))
+    assert.equal(health.status, 200)
+    assert.deepEqual(await health.json(), { status: 'ok' })
     const metadata = await fetch(`${base}/metadata`)
     assert.equal(metadata.status, 200)
     assert.equal((await metadata.json()).data.services.length, 8)

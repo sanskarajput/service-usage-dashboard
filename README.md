@@ -1,90 +1,74 @@
-# Service usage dashboard
+﻿# Service usage dashboard
 
-An internal operations dashboard for reviewing traffic, errors, latency, and spend across eight services. The supplied [dataset](backend/data.json) covers October 1–30, 2026. The dashboard flags week-over-week deterioration and lets reviewers drill into a service from the attention list or service table.
+Review traffic, errors, latency, and spend across eight services. The supplied [dataset](backend/data.json) covers October 1–30, 2026.
 
 ## Run locally
 
-Use Node.js 20.19 or later. Start each app in a separate terminal from the repository root.
-
-**Backend · Express API**
+With Node.js 20.19 or later, run this from the repository root.
 
 ```sh
-cd backend
-npm ci
-npm run dev
+npm start
 ```
 
-**Frontend · React dashboard**
+Open [the dashboard](http://127.0.0.1:3001). The command installs dependencies from both lockfiles, builds the app, and starts Express. Press Ctrl+C to stop it. After the first build, `npm run serve` starts the existing build without reinstalling dependencies.
 
-```sh
-cd frontend
-npm ci
-npm run dev
-```
+On Windows, stop any existing Vite dev or preview server for this project before running `npm start`. Vite can hold native dependencies open while npm is replacing them, which produces an `EPERM` error.
 
-Open [the dashboard](http://localhost:5173). Select **View service** on the `search` alert and switch the trend to **Daily p95 latency** to investigate. **Reset** restores the full period and all eight services.
+## Try it
 
-## Architecture
+1. Open the full October period. Search has an **Important warning** because its weekly error rate rose from 0.84% to 2.70% and its median daily p95 rose from 264 ms to 1,102 ms.
+2. Set **Health status** to **Important warning** in the service table to isolate the highest-priority rows. Use **View service** in the warning to drill into Search.
+3. Switch the chart to **Reported spend**. For Search, October 9 is a gap because that day's spend was invalid. The table shows usable days separately for error rate, latency, and spend.
+4. Narrow the period to fewer than 14 days to see **Insufficient data**. Use **Reset** to restore the full period.
 
-| Directory | Responsibility |
+## How service health works
+
+The comparison uses the last seven selected calendar days and the previous seven. Each metric requires usable observations on at least five days per window. The error rate threshold is a relative increase of at least 50% and an absolute increase of at least 0.25 percentage points. The latency threshold is a relative increase of at least 30% and an absolute increase of at least 50 ms.
+
+| Status | Meaning |
 | --- | --- |
-| `backend/` | Express and TypeScript. `dataset.ts` validates and prepares the JSON at startup, `metrics.ts` computes the filtered report, and `app.ts` handles HTTP requests. |
-| `frontend/` | React, TypeScript, Vite, Tailwind CSS, local shadcn/ui components, and Recharts. The cards, attention list, chart, and table use the same API result. |
+| Important warning | Error rate and latency both crossed their thresholds. |
+| Warning | One metric crossed its threshold. A coverage message lists services for which either comparison was unavailable. |
+| Normal | Both comparisons were available and fell below their respective warning criteria. |
+| Insufficient data | A complete comparison was unavailable and no observed metric crossed its threshold. |
 
-Each app has its own package manifest, lockfile, and API types. The browser calls Express directly over HTTP. The API uses an in-memory view of the supplied file.
+Warnings prioritize services with two regressions, then by recent error count. These thresholds are review heuristics. The sample contains no service objectives.
 
-## REST API
+## Project map
 
-- `GET /api/metadata` returns available dates, service options, and the source row count.
-- `GET /api/dashboard` returns KPIs, daily trends, service metrics, insights, and quality notices. Optional filters are `service`, `from`, `to`, and `q`. Dates are inclusive `YYYY-MM-DD` values within the dataset. Search matches service IDs or regions by case-insensitive substring.
-
-Success responses use `{ data }`. Errors use `{ error: { code, message } }`. Valid filters with no matches return an empty result.
-
-## Metrics and attention rules
-
-| Metric | Definition and use |
+| Path | Responsibility |
 | --- | --- |
-| Requests | Sum of available request counts. Shows traffic and gives context for error volume. |
-| Errors and weighted error rate | Sum errors and requests from records with both valid counts, then divide errors by requests. A zero or unavailable denominator yields an unavailable rate. |
-| Daily p95 and median daily p95 | The chart uses the selected service's available daily p95. The table takes the median of those daily values within the range. This shows typical daily tail latency. Regional percentiles cannot be pooled into one service-wide percentile. |
-| Reported spend | Sum of valid USD amounts in cents. The coverage label shows how many selected service-days contributed a cost. |
-| Reporting coverage | One expected service-day per selected service and date. Missing observations stay unavailable. Reported totals can be partial. |
+| [backend/dataset.ts](backend/dataset.ts) | Validates and cleans the JSON snapshot. |
+| [backend/metrics.ts](backend/metrics.ts) | Computes filtered totals, trends, coverage, and week-over-week warnings. |
+| [backend/app.ts](backend/app.ts) | Serves the API, health route, and built dashboard. |
+| [frontend/src/App.tsx](frontend/src/App.tsx) | Handles filters and fetches report data. Overview and Trends render the report. |
 
-**Needs attention** compares the last seven selected calendar days with the preceding seven. Each metric requires five eligible days in both windows. Error rate flags at an increase of at least 50% and 0.25 percentage points. Median daily p95 flags at an increase of at least 30% and 50 ms. Flagged services are ordered by recent error count. Over the full period, `search` is flagged because its weekly error rate rose from 0.84% to 2.70% and median daily p95 rose from 264 ms to 1,102 ms.
+`GET /api/metadata` lists available dates and services. `GET /api/dashboard` accepts the optional filters `service`, `from`, `to`, and `q`. Dates are inclusive, and search matches service IDs or regions. Successful responses use `{ data }` and errors use `{ error: { code, message } }`.
 
-## Data quality
+The reporting view contains 239 of 240 expected service-days from 241 source rows. The loader deduplicates an exact Payments API row, resolves a conflict in favor of the canonical record, and identifies the missing Gateway day. Invalid cost or latency values stay unavailable while usable fields are preserved. Weighted error rate uses records with valid request and error counts. Spend includes valid reported USD values. Regional p95s cannot be pooled into a service-wide percentile, so those service-days have unavailable latency when multiple regional records are present.
 
-The source file is unchanged. The reporting view contains 239 of 240 expected service-days from 241 source rows.
+## Checks
 
-| Source finding | Reporting behavior |
+After `npm start` has installed dependencies, run `npm test` and `npm run build` from the root. To install without starting the app, run `npm run setup`.
+
+The suite covers dataset cleanup, exact totals, filtered results, warning severity, sparse comparisons, spend gaps, HTTP validation, and the health route. The build type-checks both apps. For a production smoke check, start `npm run serve` and verify that `/`, `/health`, and `/api/dashboard` respond on the same origin.
+
+## Deploy on Render
+
+Push the project to your repository, then select **New → Blueprint** in Render and connect that repository. Render reads the root [render.yaml](render.yaml). It configures a single free Node web service that serves the dashboard and API at the same URL, using Render's injected port. The snapshot ships with the app and reloads on restart. The demo has no authentication, so the deployed dashboard is public. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+
+For a manual Web Service, keep the root directory at the repository root.
+
+| Setting | Value |
 | --- | --- |
-| Exact `payments-api` duplicate on Oct 12 | Count the observation once. |
-| Conflicting `Payments-API` record and missing `web-gateway` on Oct 19 | Keep the canonical `payments-api` record and exclude the conflicting record. Show the gateway day as missing. |
-| Missing p95 for `media-resize` on Oct 5 and `auth-api` on Oct 15 | Preserve usable fields and leave latency unavailable. |
-| Negative `search` cost on Oct 9 | Exclude the cost from spend and preserve traffic and latency. |
+| Runtime | Node |
+| Build command | `npm run setup && npm test && npm run build` |
+| Start command | `npm run serve` |
+| Health check path | `/health` |
+| Environment | `HOST=0.0.0.0` and `NODE_VERSION=24.x` |
 
-The loader rejects malformed JSON or a dataset with no valid row identifiers. It skips invalid identifiers, preserves independently usable fields, and excludes a conflicting group if it has no unique canonical observation. Quality notices follow the selected filters.
+## What I’d change next
 
-## Checks and production build
-
-After installing both apps, run from the repository root.
-
-```sh
-npm --prefix backend test
-npm --prefix backend run build
-npm --prefix frontend run build
-```
-
-The five backend tests cover source quality, exact totals, regression detection, missing observations, and HTTP validation and CORS. The build commands type-check both apps. For a local check of the built apps, run `npm --prefix backend start` and `npm --prefix frontend run preview` in separate terminals. Open [the frontend preview](http://localhost:4173).
-
-For deployment, serve `frontend/dist/` on a static web server and run the compiled backend separately. Keep `backend/data.json` with the backend.
-
-| Setting | Default and purpose |
-| --- | --- |
-| `VITE_API_URL` | `http://127.0.0.1:3001`. Set before building the frontend to point it at a different API origin. |
-| `FRONTEND_ORIGINS` | `http://localhost:5173,http://localhost:4173`. Comma-separated frontend origins allowed by the backend. |
-| `HOST` and `PORT` | `127.0.0.1` and `3001`. Address and port for the Express listener. |
-
-## Assumptions and limitations
-
-Each service is expected to report each day in the file's period. The attention rules are review heuristics because the dataset contains no service targets. Comparisons require at least 14 selected days. Aggregate trends can hide changes in smaller services, so the dashboard supports service-level drill-down. The API serves a static snapshot and reloads it on restart. The project uses no database, authentication, or external services.
+1. Add per-service reliability objectives so alerts reflect the impact on users and the service's error budget.
+2. Show the regional breakdown of request volume and error contribution so responders can narrow down a regression.
+3. Add data ingestion with freshness indicators so operators can tell when a source has stopped reporting and review new data without a redeploy.

@@ -44,6 +44,8 @@ export interface TrendPoint {
   errorRate: number | null
   expectedDays: number
   trafficDays: number
+  cost: number | null
+  costDays: number
   latency: Record<string, number | null>
 }
 
@@ -53,6 +55,7 @@ export interface Insight {
   recent: { from: string; to: string }
   errorRate: { before: number; after: number } | null
   latency: { before: number; after: number } | null
+  severity: 'important' | 'warning'
   recentErrors: number | null
 }
 
@@ -62,6 +65,7 @@ export interface Dashboard {
   services: ServiceMetrics[]
   trend: TrendPoint[]
   insights: Insight[]
+  incompleteComparisons: string[]
   quality: QualityNotice[]
 }
 

@@ -54,21 +54,32 @@ function increased(before: number | null, after: number | null, multiplier: numb
   return { before, after }
 }
 
-function findInsights(rows: RecordRow[], dates: string[], services: ServiceMetrics[]): Insight[] {
-  if (dates.length < 14) return []
+function assessServices(rows: RecordRow[], dates: string[], services: ServiceMetrics[]) {
+  const insights: Insight[] = []
+  const incompleteComparisons: string[] = []
+  if (dates.length < 14) return { insights, incompleteComparisons: services.map(({ id }) => id) }
   const previous = { from: dates.at(-14)!, to: dates.at(-8)! }
   const recent = { from: dates.at(-7)!, to: dates.at(-1)! }
-  const insights = services.flatMap(({ id }) => {
+  for (const { id } of services) {
     const forService = rows.filter(row => row.service === id)
     const before = summarize(forService.filter(row => row.date >= previous.from && row.date <= previous.to), 7)
     const after = summarize(forService.filter(row => row.date >= recent.from && row.date <= recent.to), 7)
-    const errorRate = Math.min(before.trafficDays, after.trafficDays) >= 5
+    const comparableErrors = Math.min(before.trafficDays, after.trafficDays) >= 5 &&
+      before.errorRate !== null && after.errorRate !== null
+    const comparableLatency = Math.min(before.latencyDays, after.latencyDays) >= 5
+    if (!comparableErrors || !comparableLatency) incompleteComparisons.push(id)
+    const errorRate = comparableErrors
       ? increased(before.errorRate, after.errorRate, 1.5, 0.0025) : null
-    const latency = Math.min(before.latencyDays, after.latencyDays) >= 5
+    const latency = comparableLatency
       ? increased(before.medianDailyP95, after.medianDailyP95, 1.3, 50) : null
-    return errorRate || latency ? [{ service: id, previous, recent, errorRate, latency, recentErrors: after.errors }] : []
-  })
-  return insights.sort((a, b) => (b.recentErrors ?? 0) - (a.recentErrors ?? 0) || a.service.localeCompare(b.service))
+    if (errorRate || latency) {
+      insights.push({ service: id, previous, recent, errorRate, latency, recentErrors: after.errors,
+        severity: errorRate && latency ? 'important' : 'warning' })
+    }
+  }
+  insights.sort((a, b) => Number(b.severity === 'important') - Number(a.severity === 'important') ||
+    (b.recentErrors ?? 0) - (a.recentErrors ?? 0) || a.service.localeCompare(b.service))
+  return { insights, incompleteComparisons }
 }
 
 export function buildDashboard(dataset: Dataset, filters: Filters): Dashboard {
@@ -88,13 +99,13 @@ export function buildDashboard(dataset: Dataset, filters: Filters): Dashboard {
     services,
     trend: dates.map(date => {
       const daily = rows.filter(row => row.date === date)
-      const { requests, errorRate, expectedDays, trafficDays } = summarize(daily, services.length)
+      const { requests, errorRate, cost, expectedDays, trafficDays, costDays } = summarize(daily, services.length)
       return {
-        date, requests, errorRate, expectedDays, trafficDays,
+        date, requests, errorRate, cost, expectedDays, trafficDays, costDays,
         latency: Object.fromEntries(services.map(({ id }) => [id, median(dailyLatencies(daily.filter(row => row.service === id)))])),
       }
     }),
-    insights: findInsights(rows, dates, services),
+    ...assessServices(rows, dates, services),
     quality: dataset.quality.filter(({ date, service }) =>
       (!date || (date >= filters.from && date <= filters.to)) &&
       (!service || serviceIds.has(service)),

@@ -1,0 +1,12 @@
+{
+  "name": "service-usage-dashboard",
+  "private": true,
+  "engines": { "node": ">=20.19" },
+  "scripts": {
+    "setup": "npm ci --prefix backend --include=dev && npm ci --prefix frontend --include=dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "start": "node start.mjs",
+    "serve": "node backend/dist/index.js",
+    "test": "npm --prefix backend test"
+  }
+}

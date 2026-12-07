@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/select'
 import { shortDate } from '@/lib/utils'
 
 const Trends = lazy(() => import('@/components/Trends'))
-const apiOrigin = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:3001').replace(/\/$/, '')
+const apiOrigin = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 type Result<T> = { data?: T; error?: string }
 

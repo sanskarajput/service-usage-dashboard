@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-family: "DM Sans Variable", "Segoe UI", system-ui, sans-serif;
   color: #17243a;
   background: #f6f8fb;
   font-synthesis: none;
@@ -41,7 +41,7 @@ h1 { font-size: clamp(25px, 3.2vw, 34px); letter-spacing: -.045em; font-weight: 
 .search-wrap { position: relative; }
 .search-wrap svg { position: absolute; left: 10px; top: 10px; color: var(--muted); pointer-events: none; }
 .search-wrap input { padding-left: 33px; }
-.quality { border: 1px solid #edd9a8; background: #fffaf0; color: #73501a; border-radius: 8px; font-size: 13px; }
+.quality { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 8px; font-size: 13px; }
 .quality summary { @apply flex items-center gap-2; padding: 9px 12px; font-weight: 620; list-style: none; }
 .quality summary::-webkit-details-marker { display: none; }
 .quality-more { margin-left: auto; font-weight: 500; text-decoration: underline; }
@@ -61,8 +61,11 @@ h1 { font-size: clamp(25px, 3.2vw, 34px); letter-spacing: -.045em; font-weight: 
 .section-header { @apply flex items-start justify-between gap-3; padding: 15px 17px; }
 .section-header h2, .state h2 { font-size: 17px; font-weight: 710; letter-spacing: -.02em; }
 .pill { @apply inline-flex items-center rounded-full; flex: none; padding: 3px 8px; background: #eef2f7; color: #41526a; font-size: 11px; font-weight: 650; white-space: nowrap; }
-.warning { background: #fff0cc; color: #774909; }
+.pill.warning, .alert-icon.warning { background: #fff0cc; color: #774909; }
+.pill.important, .alert-icon.important { background: #ffe1e2; color: #98252f; }
+.pill.normal { background: #e4f4ea; color: #205e3f; }
 .insight { display: grid; grid-template-columns: auto 1fr auto; gap: 11px; align-items: center; background: #fffbf1; border: 1px solid #f1e3bf; border-radius: 8px; padding: 11px 12px; margin: 0 16px 14px; }
+.insight.important { background: #fff6f6; border-color: #efc4c8; }
 .alert-icon { @apply grid place-items-center rounded-md; background: #fff0cc; color: #895211; width: 34px; height: 34px; }
 .insight h3 { @apply flex items-center flex-wrap gap-2; font-size: 14px; font-weight: 700; }
 .insight p { margin-top: 3px; font-size: 13px; }
@@ -92,7 +95,10 @@ thead button:hover { background: #edf2fa; }
 th:first-child { text-align: left; }
 tbody th { font-weight: 600; }
 tbody th small { display: block; color: var(--muted); font-weight: 450; margin-top: 2px; }
-.table-flag { display: inline-flex; vertical-align: middle; color: #895211; margin-left: 6px; }
+.table-status { margin-top: 5px; }
+.table-header { align-items: end; }
+.coverage-heading { padding: 10px 14px; }
+.coverage-cell span { display: block; color: var(--muted); font-size: 12px; }
 .state { @apply grid justify-items-center gap-2; padding: 34px 16px; text-align: center; color: var(--muted); font-size: 14px; }
 .state h2 { color: var(--ink); }
 .state button { margin-top: 5px; }
